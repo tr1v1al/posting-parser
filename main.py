@@ -5,7 +5,7 @@ from pydantic import BaseModel, StringConstraints
 
 from parser import Posting, parse_posting
 
-app = FastAPI(title="Posting parser")
+app = FastAPI()
 
 
 class ParseRequest(BaseModel):

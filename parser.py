@@ -77,7 +77,7 @@ PERIOD = re.compile(
 )
 
 
-def _to_number(number: str, thousands: bool) -> int | float:
+def _to_number(number: str, thousands: str | None) -> int | float:
     if re.search(r"[.,]\d{3}", number):
         value = float(re.sub(r"[.,]", "", number))
     else:
@@ -98,12 +98,10 @@ def _find_salary(text: str) -> Salary | None:
         if currency is None:
             continue
 
-        low = _to_number(
-            match["number_low"], bool(match["k_low"] or match["k_high"])
-        )
+        low = _to_number(match["number_low"], match["k_low"] or match["k_high"])
         high = low
         if match["number_high"]:
-            high = _to_number(match["number_high"], bool(match["k_high"]))
+            high = _to_number(match["number_high"], match["k_high"])
         elif UP_TO.search(text, 0, match.start()):
             low = None
         elif FROM.search(text, 0, match.start()):
