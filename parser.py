@@ -21,10 +21,17 @@ class Seniority(BaseModel):
     inferred_from_years: bool
 
 
+class TechStack(BaseModel):
+    required: list[str]
+    preferred: list[str]
+    unspecified: list[str]
+
+
 class Posting(BaseModel):
     salary: Salary | None
     seniority: Seniority | None
     remote_policy: RemotePolicy | None
+    tech_stack: TechStack
 
 
 CURRENCIES: dict[str, Currency] = {
@@ -168,9 +175,99 @@ def _find_remote_policy(text: str) -> RemotePolicy | None:
     return first_mentions[min(first_mentions)] if first_mentions else None
 
 
+TECHNOLOGIES = {
+    "Python": r"python",
+    "Java": r"java",
+    "JavaScript": r"javascript",
+    "TypeScript": r"typescript",
+    "Golang": r"golang",
+    "Rust": r"rust",
+    "C++": r"c\+\+",
+    "C#": r"c#",
+    ".NET": r"\.net",
+    "PHP": r"php",
+    "Ruby": r"ruby",
+    "Kotlin": r"kotlin",
+    "Swift": r"swift",
+    "SQL": r"sql",
+    "Node.js": r"node\.?js",
+    "React": r"react(?:\.?js)?",
+    "Angular": r"angular",
+    "Vue": r"vue(?:\.?js)?",
+    "Django": r"django",
+    "Flask": r"flask",
+    "FastAPI": r"fastapi",
+    "Spring": r"spring(?: boot)?",
+    "PostgreSQL": r"postgres(?:ql)?",
+    "MySQL": r"mysql",
+    "MongoDB": r"mongo(?:db)?",
+    "Redis": r"redis",
+    "Kafka": r"kafka",
+    "Docker": r"docker",
+    "Kubernetes": r"kubernetes|k8s",
+    "AWS": r"aws|amazon web services",
+    "Azure": r"azure",
+    "GCP": r"gcp|google cloud",
+}
+PREFERRED = re.compile(
+    r"\b(?:nice[- ]to[- ]have|preferred|bonus|a plus|desirable|optional"
+    r"|deseables?|valorables?|se valora|se valorará|opcional)\b",
+    re.IGNORECASE,
+)
+REQUIRED = re.compile(
+    r"\b(?:required|requirements?|must[- ]have"
+    r"|requisitos?|imprescindibles?|necesarios?|obligatorios?)\b",
+    re.IGNORECASE,
+)
+
+
+def _find_technologies(text: str) -> set[str]:
+    return {
+        name
+        for name, words in TECHNOLOGIES.items()
+        if re.search(rf"(?<!\w)(?:{words})(?!\w)", text, re.IGNORECASE)
+    }
+
+
+def _is_heading(line: str) -> bool:
+    is_bullet = re.match(r"[-*•]\s", line)
+    return not is_bullet and not line.endswith(".") and len(line.split()) <= 5
+
+
+def _find_tech_stack(text: str) -> TechStack:
+    required: set[str] = set()
+    preferred: set[str] = set()
+    unspecified: set[str] = set()
+    section = unspecified
+
+    for line in re.split(r"\n|(?<=[.;])\s", text):
+        line = line.strip()
+        if not line:
+            continue
+        if PREFERRED.search(line):
+            group = preferred
+        elif REQUIRED.search(line):
+            group = required
+        else:
+            group = None
+
+        technologies = _find_technologies(line)
+        if technologies:
+            (section if group is None else group).update(technologies)
+        elif _is_heading(line):
+            section = unspecified if group is None else group
+
+    return TechStack(
+        required=sorted(required),
+        preferred=sorted(preferred - required),
+        unspecified=sorted(unspecified - required - preferred),
+    )
+
+
 def parse_posting(text: str) -> Posting:
     return Posting(
         salary=_find_salary(text),
         seniority=_find_seniority(text),
         remote_policy=_find_remote_policy(text),
+        tech_stack=_find_tech_stack(text),
     )

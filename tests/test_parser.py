@@ -96,3 +96,33 @@ def test_seniority_not_found(text):
 )
 def test_remote_policy(text, policy):
     assert parse_posting(text).remote_policy == policy
+
+
+@pytest.mark.parametrize(
+    ("text", "required", "preferred", "unspecified"),
+    [
+        ("We use Python and AWS", [], [], ["AWS", "Python"]),
+        ("Must have Python. Kubernetes is a plus.", ["Python"], ["Kubernetes"], []),
+        (
+            "Requirements:\n- Python\n- Postgres\n\nNice to have\n- K8s\n\nBenefits\nLearn Docker with us.",
+            ["PostgreSQL", "Python"],
+            ["Kubernetes"],
+            ["Docker"],
+        ),
+        (
+            "## Requisitos\n* Java\n## Valorable\n* React",
+            ["Java"],
+            ["React"],
+            [],
+        ),
+        ("We love Python.\nNice to have: Python\nRequired: Python", ["Python"], [], []),
+        ("C++, C#, .NET and Node.js", [], [], [".NET", "C#", "C++", "Node.js"]),
+        ("JavaScript", [], [], ["JavaScript"]),
+        ("Good communication", [], [], []),
+    ],
+)
+def test_tech_stack(text, required, preferred, unspecified):
+    stack = parse_posting(text).tech_stack
+    assert stack.required == required
+    assert stack.preferred == preferred
+    assert stack.unspecified == unspecified
