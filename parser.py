@@ -1,9 +1,107 @@
+import re
+from typing import Literal
+
 from pydantic import BaseModel
+
+Currency = Literal["EUR", "USD", "GBP"]
+Period = Literal["year", "month", "day", "hour"]
+
+
+class Salary(BaseModel):
+    min: int | float | None
+    max: int | float | None
+    currency: Currency
+    period: Period
 
 
 class Posting(BaseModel):
-    pass
+    salary: Salary | None
+
+
+CURRENCIES: dict[str, Currency] = {
+    "€": "EUR",
+    "eur": "EUR",
+    "euro": "EUR",
+    "euros": "EUR",
+    "$": "USD",
+    "usd": "USD",
+    "£": "GBP",
+    "gbp": "GBP",
+}
+PERIODS: dict[Period, str] = {
+    "year": r"years?|yearly|annum|annual(?:ly)?|año|anual(?:es)?",
+    "month": r"months?|monthly|mes|mensual(?:es)?",
+    "day": r"days?|daily|día",
+    "hour": r"hours?|hourly|hr|hora",
+}
+CURRENCY = r"(?:€|\$|£|\b(?:euros?|eur|usd|gbp)\b)"
+NUMBER = r"(?>\d{1,3}(?:[.,]\d{3})+|\d{1,7}(?:[.,]\d{1,2})?)(?!\d)"
+MILLIONS = r"\s?(?:m|mm|bn|b|million|millones|billion)\b"
+
+
+def _amount(name: str) -> str:
+    return (
+        rf"(?:(?P<before_{name}>{CURRENCY})\s?|(?<![\w.,]))"
+        rf"(?P<number_{name}>{NUMBER})(?:[.,]00\b)?(?!{MILLIONS})"
+        rf"(?:\s?(?P<k_{name}>k)\b)?(?:\s?(?P<after_{name}>{CURRENCY}))?"
+    )
+
+
+SALARY = re.compile(
+    rf"{_amount('low')}(?:\s?(?:-|–|—|to|and|a|y|hasta)\s?{_amount('high')})?",
+    re.IGNORECASE,
+)
+UP_TO = re.compile(r"\b(?:up to|hasta)\s$", re.IGNORECASE)
+FROM = re.compile(r"\b(?:from|desde)\s$", re.IGNORECASE)
+PERIOD = re.compile(
+    r"\W{0,3}(?:(?:gross|brutos?)\W{1,3})?(?:(?:per|an?|al|por|la)\s)?(?:"
+    + "|".join(rf"(?P<{period}>{words})" for period, words in PERIODS.items())
+    + r")\b",
+    re.IGNORECASE,
+)
+
+
+def _to_number(number: str, thousands: bool) -> int | float:
+    if re.search(r"[.,]\d{3}", number):
+        value = float(re.sub(r"[.,]", "", number))
+    else:
+        value = float(number.replace(",", "."))
+    if thousands:
+        value *= 1000
+    return int(value) if value.is_integer() else value
+
+
+def _find_salary(text: str) -> Salary | None:
+    for match in SALARY.finditer(text):
+        currency = (
+            match["before_low"]
+            or match["after_low"]
+            or match["before_high"]
+            or match["after_high"]
+        )
+        if currency is None:
+            continue
+
+        low = _to_number(
+            match["number_low"], bool(match["k_low"] or match["k_high"])
+        )
+        high = low
+        if match["number_high"]:
+            high = _to_number(match["number_high"], bool(match["k_high"]))
+        elif UP_TO.search(text, 0, match.start()):
+            low = None
+        elif FROM.search(text, 0, match.start()):
+            high = None
+
+        period = PERIOD.match(text, match.end())
+        return Salary(
+            min=low,
+            max=high,
+            currency=CURRENCIES[currency.lower()],
+            period=period.lastgroup if period else "year",
+        )
+    return None
 
 
 def parse_posting(text: str) -> Posting:
-    return Posting()
+    return Posting(salary=_find_salary(text))
