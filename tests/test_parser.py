@@ -19,6 +19,15 @@ from parser import parse_posting
         ("12,50 € por hora", (12.5, 12.5, "EUR", "hour")),
         ("€45,000, 3 days a week in the office", (45000, 45000, "EUR", "year")),
         ("We raised €50M. Salary: €45,000", (45000, 45000, "EUR", "year")),
+        ("€45,000 and 25 days of holiday", (45000, 45000, "EUR", "year")),
+        ("Up to: €50k", (None, 50000, "EUR", "year")),
+        ("Hasta un máximo de 45.000€", (None, 45000, "EUR", "year")),
+        ("Salario mensual: 2.500€", (2500, 2500, "EUR", "month")),
+        ("300€ diarios", (300, 300, "EUR", "day")),
+        ("25 €/h", (25, 25, "EUR", "hour")),
+        ("3 days remote, €45,000", (45000, 45000, "EUR", "year")),
+        ("€40 000 - €50 000", (40000, 50000, "EUR", "year")),
+        ("45000EUR", (45000, 45000, "EUR", "year")),
     ],
 )
 def test_salary(text, expected):
@@ -43,6 +52,10 @@ def test_salary_not_found(text):
         ("Tech Lead", "lead"),
         ("Staff Software Engineer", "staff"),
         ("Principal Engineer", "principal"),
+        ("Ingeniero principal", "principal"),
+        ("Principal Machine Learning Engineer", "principal"),
+        ("Mid/Senior Developer", "mid"),
+        ("Lead / Senior Engineer", "lead"),
         ("Junior developer, 5 years of experience", "junior"),
     ],
 )
@@ -57,6 +70,8 @@ def test_seniority_from_words(text, level):
         ("1 year of experience", "junior"),
         ("2 years of experience", "mid"),
         ("3–5 years of experience", "mid"),
+        ("Between 3 and 5 years of experience", "mid"),
+        ("Entre 3 y 5 años de experiencia", "mid"),
         ("4 años de experiencia", "mid"),
         ("5+ years of professional experience", "senior"),
         ("Experiencia: mínimo 5 años", "senior"),
@@ -74,6 +89,7 @@ def test_seniority_from_years(text, level):
         "20 years in business",
         "Build internal tools with our staff. You will lead projects",
         "Tu función principal será programar con buenas prácticas",
+        "Tu función principal como desarrollador será programar",
     ],
 )
 def test_seniority_not_found(text):
@@ -90,6 +106,7 @@ def test_seniority_not_found(text):
         ("Hybrid, 2 days remote", "hybrid"),
         ("Modelo híbrido", "hybrid"),
         ("On-site in Berlin", "on-site"),
+        ("Work on site in Berlin", "on-site"),
         ("Trabajo presencial en Madrid", "on-site"),
         ("Python developer", None),
     ],
@@ -103,6 +120,14 @@ def test_remote_policy(text, policy):
     [
         ("We use Python and AWS", [], [], ["AWS", "Python"]),
         ("Must have Python. Kubernetes is a plus.", ["Python"], ["Kubernetes"], []),
+        ("Must have Python, Kubernetes is a plus", ["Python"], ["Kubernetes"], []),
+        ("Python (required), Kafka (preferred)", ["Python"], ["Kafka"], []),
+        ("Preferred requirements: Java, Kafka", [], ["Java", "Kafka"], []),
+        ("Must-haves:\n- Python\nNice to haves\n- Kafka", ["Python"], ["Kafka"], []),
+        ("Requirements\nEnglish B2\nPython\nDocker", ["Docker", "Python"], [], []),
+        ("Requirements\n1. Good English\n2. Python", ["Python"], [], []),
+        ("Requirements\n- Python\nBenefits\n- AWS training", ["Python"], [], ["AWS"]),
+        ("Docker es un plus", [], ["Docker"], []),
         (
             "Requirements:\n- Python\n- Postgres\n\nNice to have\n- K8s\n\nBenefits\nLearn Docker with us.",
             ["PostgreSQL", "Python"],
