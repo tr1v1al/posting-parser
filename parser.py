@@ -5,6 +5,7 @@ from pydantic import BaseModel
 
 Currency = Literal["EUR", "USD", "GBP"]
 Period = Literal["year", "month", "day", "hour"]
+Level = Literal["intern", "junior", "mid", "senior", "lead", "staff", "principal"]
 
 
 class Salary(BaseModel):
@@ -14,8 +15,14 @@ class Salary(BaseModel):
     period: Period
 
 
+class Seniority(BaseModel):
+    level: Level
+    inferred_from_years: bool
+
+
 class Posting(BaseModel):
     salary: Salary | None
+    seniority: Seniority | None
 
 
 CURRENCIES: dict[str, Currency] = {
@@ -103,5 +110,45 @@ def _find_salary(text: str) -> Salary | None:
     return None
 
 
+ROLE = (
+    r"(?:\w+\s)?(?:engineer|developer|scientist|analyst|architect|designer"
+    r"|ingenier[oa]|desarrollador|desarrolladora)\b"
+)
+LEVELS: dict[Level, str] = {
+    "intern": r"intern|internship|trainee|becari[oa]|en prácticas",
+    "junior": r"junior|júnior|jr",
+    "mid": rf"mid[- ]?level|mid[- ]senior|semi[- ]?senior|mid\s(?={ROLE})",
+    "senior": r"senior|sénior|sr",
+    "lead": rf"(?:tech|technical|team|engineering)\slead|lead\s(?={ROLE})",
+    "staff": rf"staff\s(?={ROLE})",
+    "principal": rf"principal\s(?={ROLE})",
+}
+LEVEL = re.compile(
+    "|".join(rf"\b(?P<{level}>{words})\b" for level, words in LEVELS.items()),
+    re.IGNORECASE,
+)
+YEARS = (
+    r"\b(?P<{name}>\d{{1,2}})\s?\+?(?:\s?(?:-|–|to|a|o)\s?\d{{1,2}})?\+?\s?"
+    r"(?:years?|yrs?|años?)\b"
+)
+YEARS_OF_EXPERIENCE = re.compile(
+    YEARS.format(name="before")
+    + r"[^.\n]{0,40}\b(?:experience|experiencia)\b"
+    + r"|\b(?:experience|experiencia)\b[^.\n\d]{0,20}"
+    + YEARS.format(name="after"),
+    re.IGNORECASE,
+)
+
+
+def _find_seniority(text: str) -> Seniority | None:
+    if match := LEVEL.search(text):
+        return Seniority(level=match.lastgroup, inferred_from_years=False)
+    if match := YEARS_OF_EXPERIENCE.search(text):
+        years = int(match["before"] or match["after"])
+        level = "junior" if years < 2 else "mid" if years < 5 else "senior"
+        return Seniority(level=level, inferred_from_years=True)
+    return None
+
+
 def parse_posting(text: str) -> Posting:
-    return Posting(salary=_find_salary(text))
+    return Posting(salary=_find_salary(text), seniority=_find_seniority(text))

@@ -29,3 +29,52 @@ def test_salary(text, expected):
 @pytest.mark.parametrize("text", ["Competitive salary", "We have 5,000 employees"])
 def test_salary_not_found(text):
     assert parse_posting(text).salary is None
+
+
+@pytest.mark.parametrize(
+    ("text", "level"),
+    [
+        ("Senior engineer, you'll mentor juniors", "senior"),
+        ("Desarrollador Sr. en Madrid", "senior"),
+        ("Programador júnior", "junior"),
+        ("Mid-level developer", "mid"),
+        ("Software engineering internship", "intern"),
+        ("Buscamos becario", "intern"),
+        ("Tech Lead", "lead"),
+        ("Staff Software Engineer", "staff"),
+        ("Principal Engineer", "principal"),
+        ("Junior developer, 5 years of experience", "junior"),
+    ],
+)
+def test_seniority_from_words(text, level):
+    seniority = parse_posting(text).seniority
+    assert (seniority.level, seniority.inferred_from_years) == (level, False)
+
+
+@pytest.mark.parametrize(
+    ("text", "level"),
+    [
+        ("1 year of experience", "junior"),
+        ("2 years of experience", "mid"),
+        ("3–5 years of experience", "mid"),
+        ("4 años de experiencia", "mid"),
+        ("5+ years of professional experience", "senior"),
+        ("Experiencia: mínimo 5 años", "senior"),
+    ],
+)
+def test_seniority_from_years(text, level):
+    seniority = parse_posting(text).seniority
+    assert (seniority.level, seniority.inferred_from_years) == (level, True)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Developer",
+        "20 years in business",
+        "Build internal tools with our staff. You will lead projects",
+        "Tu función principal será programar con buenas prácticas",
+    ],
+)
+def test_seniority_not_found(text):
+    assert parse_posting(text).seniority is None
