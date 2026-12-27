@@ -6,6 +6,7 @@ from pydantic import BaseModel
 Currency = Literal["EUR", "USD", "GBP"]
 Period = Literal["year", "month", "day", "hour"]
 Level = Literal["intern", "junior", "mid", "senior", "lead", "staff", "principal"]
+RemotePolicy = Literal["remote", "hybrid", "on-site"]
 
 
 class Salary(BaseModel):
@@ -23,6 +24,7 @@ class Seniority(BaseModel):
 class Posting(BaseModel):
     salary: Salary | None
     seniority: Seniority | None
+    remote_policy: RemotePolicy | None
 
 
 CURRENCIES: dict[str, Currency] = {
@@ -150,5 +152,25 @@ def _find_seniority(text: str) -> Seniority | None:
     return None
 
 
+REMOTE_POLICIES: dict[RemotePolicy, str] = {
+    "remote": r"remote|remotely|remot[oa]|teletrabajo|work from home",
+    "hybrid": r"hybrid|h[ií]brid[oa]",
+    "on-site": r"on-?site|in[- ]office|presencial",
+}
+
+
+def _find_remote_policy(text: str) -> RemotePolicy | None:
+    first_mentions = {
+        match.start(): policy
+        for policy, words in REMOTE_POLICIES.items()
+        if (match := re.search(rf"\b(?:{words})\b", text, re.IGNORECASE))
+    }
+    return first_mentions[min(first_mentions)] if first_mentions else None
+
+
 def parse_posting(text: str) -> Posting:
-    return Posting(salary=_find_salary(text), seniority=_find_seniority(text))
+    return Posting(
+        salary=_find_salary(text),
+        seniority=_find_seniority(text),
+        remote_policy=_find_remote_policy(text),
+    )

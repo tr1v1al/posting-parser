@@ -78,3 +78,21 @@ def test_seniority_from_years(text, level):
 )
 def test_seniority_not_found(text):
     assert parse_posting(text).seniority is None
+
+
+@pytest.mark.parametrize(
+    ("text", "policy"),
+    [
+        ("Remote, but only within Spain", "remote"),
+        ("Remote-first, office once a month", "remote"),
+        ("Remote or hybrid, you choose", "remote"),
+        ("Teletrabajo 100%", "remote"),
+        ("Hybrid, 2 days remote", "hybrid"),
+        ("Modelo híbrido", "hybrid"),
+        ("On-site in Berlin", "on-site"),
+        ("Trabajo presencial en Madrid", "on-site"),
+        ("Python developer", None),
+    ],
+)
+def test_remote_policy(text, policy):
+    assert parse_posting(text).remote_policy == policy
